@@ -94,6 +94,14 @@ func main() {
 		RevokeTTL: cfg.AccessTokenTTL + time.Minute,
 	}, st, sta, tokens, sealer, notifier, log)
 	acct.Passkeys = passkeys
+	// back-channel logout may target an https:// URL of another service: trust the internal CA for it
+	if cfg.CAFile != "" {
+		if hc, err := tlsconfig.HTTPClient(cfg.ClientTLS(), 5*time.Second); err != nil {
+			log.Warn("back-channel logout keeps the default CA roots", zap.Error(err))
+		} else {
+			acct.HTTP = hc
+		}
+	}
 
 	// gRPC API: our own JWTs (aud identity) and, for local runs only, a static token
 	verifier, err := jwtx.NewVerifier(jwtx.VerifierConfig{Issuer: cfg.Issuer, Audience: cfg.AuthAudience, Keys: jwtx.StaticKeySet(keySet.Public)})
@@ -161,6 +169,23 @@ func main() {
 			errCh <- err
 		}
 	}()
+	var httpsSrv *http.Server
+	if st := cfg.ServerTLS(); cfg.HTTPSAddr != "" && st.Enabled() {
+		httpsSrv = &http.Server{
+			Handler: router, ReadHeaderTimeout: httpSrv.ReadHeaderTimeout, ReadTimeout: httpSrv.ReadTimeout,
+			WriteTimeout: httpSrv.WriteTimeout, IdleTimeout: httpSrv.IdleTimeout, MaxHeaderBytes: httpSrv.MaxHeaderBytes,
+		}
+		hl, err := net.Listen("tcp", cfg.HTTPSAddr)
+		if err != nil {
+			log.Fatal("listen https", zap.Error(err), zap.String("addr", cfg.HTTPSAddr))
+		}
+		go func() {
+			log.Info("identity https listening", zap.String("addr", cfg.HTTPSAddr))
+			if err := tlsconfig.ServeTLS(httpsSrv, hl, st); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+			}
+		}()
+	}
 	go cleanup(ctx, st, log)
 
 	select {
@@ -174,6 +199,9 @@ func main() {
 	shutCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	_ = httpSrv.Shutdown(shutCtx)
+	if httpsSrv != nil {
+		_ = httpsSrv.Shutdown(shutCtx)
+	}
 	srv.Stop(shutCtx)
 	acct.Drain()
 }
