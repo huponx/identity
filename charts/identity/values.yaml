@@ -45,6 +45,10 @@ application:
       extraPorts:
         - name: http
           containerPort: 8080
+        # HTTPS_ADDR (below): the TLS listener for the calls of other services; serves only once the certificate
+        # variables GRPC_TLS_CERT_FILE/KEY_FILE are set. The ingress and the probes use 8080.
+        - name: https
+          containerPort: 8443
       envFrom:
         - configMapRef:
             name: '{{ include "common.name" . }}-env-vars'
@@ -103,6 +107,10 @@ application:
         port: 8080
         targetPort: 8080
         protocol: TCP
+      - name: https
+        port: 8443
+        targetPort: 8443
+        protocol: TCP
   config:
     data:
       HOST: "0.0.0.0"
@@ -114,6 +122,7 @@ application:
       COURIER_TOKEN_FILE: /var/run/secrets/courier/token
       # the CA identity trusts when it dials courier with COURIER_INSECURE=false
       GRPC_TLS_CA_FILE: /var/run/tls/ca.crt
+      HTTPS_ADDR: ":8443"
   # Secret values stay out of git: reference existing Secrets (mm-deploy overrides this list).
   secrets: []
   # The ingress exposes the HTTP port only; mm-deploy sets host and TLS.
