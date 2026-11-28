@@ -27,6 +27,9 @@ type Identity struct {
 	// GRPCTLS: the certificate identity serves gRPC with (GRPC_TLS_CERT_FILE/KEY_FILE) and the CA it trusts when it
 	// dials courier securely (GRPC_TLS_CA_FILE).
 	config.GRPCTLS
+	// HTTPS_ADDR: a second HTTP listener over TLS (same certificate) for the calls of other services; the plaintext
+	// HTTP_PORT stays for the ingress and the probes.
+	config.HTTPS
 
 	Host            string        `env:"HOST" envDefault:"0.0.0.0"`
 	GRPCPort        int           `env:"PORT" envDefault:"9090"`
