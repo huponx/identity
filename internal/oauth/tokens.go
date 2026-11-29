@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/huponx/gocommon/logging"
+	"github.com/huponx/identity/internal/metrics"
 	"github.com/huponx/identity/internal/password"
 	"github.com/huponx/identity/internal/state"
 	"github.com/huponx/identity/internal/store"
@@ -113,6 +114,7 @@ func (s *Server) tokenEndpoint(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "server_error"})
 		return
 	}
+	metrics.TokenIssued(grant)
 	c.JSON(http.StatusOK, resp)
 }
 

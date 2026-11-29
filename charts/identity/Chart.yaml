@@ -7,7 +7,7 @@ version: 0.0.0
 appVersion: "0.0.0"
 dependencies:
   - name: go-application
-    version: 1.3.0
+    version: 1.4.0
     repository: oci://ghcr.io/huponx/charts
     alias: application
   # The initial setup Job (first admin, clients, exchange policies). Off by default: mm-deploy turns it

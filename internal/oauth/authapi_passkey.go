@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/huponx/identity/internal/account"
+	"github.com/huponx/identity/internal/metrics"
 	"github.com/huponx/identity/internal/state"
 	"github.com/huponx/identity/internal/store"
 )
@@ -83,6 +84,7 @@ func (s *Server) apiPasskeyLoginFinish(c *gin.Context) {
 		return
 	}
 	user, a, err := s.acct.PasskeyLoginFinish(c.Request.Context(), req.C, req.Credential, c.ClientIP())
+	metrics.Login(metrics.MethodPasskey, loginResult(err))
 	if s.passkeyErr(c, err) {
 		return
 	}
