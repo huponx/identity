@@ -347,3 +347,7 @@ POSTGRES_PASSWORD=postgres make e2e             # code+PKCE, refresh reuse, clie
 ## Security notes
 
 PKCE `S256` is required for every client; redirect URIs are matched exactly; authorization codes are single use (`GETDEL`); refresh tokens rotate and a reused one revokes its whole family; passwords are argon2id with policy and rate limits, login does not reveal whether an account exists; client secrets are random (hex SHA-256 stored); TOTP secrets are AES-GCM sealed with the user id as AAD and a code cannot be replayed; password reset tokens are 256-bit, hashed, single use, 30 minutes; changing a password or resetting MFA ends the user's sessions and revokes issued access (per-user cutoff + `jti` denylist).
+
+## Metrics
+
+`METRICS_ADDR` (default `:9100`, empty turns it off) serves `/metrics` for Prometheus: `grpc_server_*`, `http_*`, `identity_logins_total{method,result}`, `identity_tokens_issued_total{grant}`, `identity_registrations_total{result}`. The chart sets `application.metrics.enabled: true`, so Grafana Alloy scrapes the pods and ships the series to Grafana Cloud; the alerts and dashboards are in mm-ansible `monitoring/` (the generic `platform` ones cover this service; `monitoring/dashboards/identity.json` has the sign in and token panels). Contract and naming rule: `gocommon/README.md`, "metrics".

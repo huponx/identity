@@ -30,6 +30,8 @@ type Identity struct {
 	// HTTPS_ADDR: a second HTTP listener over TLS (same certificate) for the calls of other services; the plaintext
 	// HTTP_PORT stays for the ingress and the probes.
 	config.HTTPS
+	// METRICS_ADDR serves /metrics for Prometheus (the shared gocommon metrics and identity_*). Empty: no metrics.
+	config.Metrics
 
 	Host            string        `env:"HOST" envDefault:"0.0.0.0"`
 	GRPCPort        int           `env:"PORT" envDefault:"9090"`

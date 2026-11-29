@@ -12,6 +12,7 @@ import (
 	"github.com/huponx/gocommon/logging"
 	"github.com/huponx/identity/internal/account"
 	"github.com/huponx/identity/internal/appconfig"
+	"github.com/huponx/identity/internal/metrics"
 	"github.com/huponx/identity/internal/password"
 	"github.com/huponx/identity/internal/state"
 	"github.com/huponx/identity/internal/store"
@@ -238,6 +239,7 @@ func (s *Server) apiLogin(c *gin.Context) {
 	}
 	ret := s.safeReturn(req.ReturnTo)
 	user, err := s.acct.PasswordLogin(ctx, req.Email, req.Password, c.ClientIP())
+	metrics.Login(metrics.MethodPassword, loginResult(err))
 	switch {
 	case errors.Is(err, account.ErrRateLimited):
 		s.apiError(c, http.StatusTooManyRequests, "rate_limited")
@@ -271,6 +273,19 @@ func (s *Server) apiLogin(c *gin.Context) {
 	}
 	// the theme of the account: the app keeps it for the next visit of the pages (they are another origin than the apps)
 	c.JSON(http.StatusOK, gin.H{"redirect": to, "theme": user.Theme, "locale": user.Locale})
+}
+
+// loginResult names the outcome of a sign in for identity_logins_total.
+func loginResult(err error) string {
+	switch {
+	case err == nil:
+		return metrics.ResultOK
+	case errors.Is(err, account.ErrRateLimited):
+		return metrics.ResultRateLimited
+	case errors.Is(err, account.ErrInvalidCredentials), errors.Is(err, account.ErrPasskeyInvalid):
+		return metrics.ResultInvalid
+	}
+	return metrics.ResultError
 }
 
 // endOldSession ends the session the browser still has, before a sign in creates a new one.
@@ -491,7 +506,16 @@ func (s *Server) apiRegister(c *gin.Context) {
 		locale = "vi"
 	}
 	u := store.User{Email: email, Name: name, Locale: locale}
-	if err := s.acct.Register(c.Request.Context(), u, []string{s.cfg.RegistrationRole}, c.ClientIP()); err != nil {
+	err := s.acct.Register(c.Request.Context(), u, []string{s.cfg.RegistrationRole}, c.ClientIP())
+	switch {
+	case err == nil:
+		metrics.Registration(metrics.ResultOK)
+	case errors.Is(err, account.ErrRateLimited):
+		metrics.Registration(metrics.ResultRateLimited)
+	default:
+		metrics.Registration(metrics.ResultError)
+	}
+	if err != nil {
 		if errors.Is(err, account.ErrRateLimited) {
 			s.apiError(c, http.StatusTooManyRequests, "rate_limited")
 			return
