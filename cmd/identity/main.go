@@ -17,10 +17,12 @@ import (
 	"github.com/huponx/gocommon/httpx"
 	"github.com/huponx/gocommon/jwtx"
 	"github.com/huponx/gocommon/logging"
+	gometrics "github.com/huponx/gocommon/metrics"
 	"github.com/huponx/gocommon/tlsconfig"
 	"github.com/huponx/identity/internal/account"
 	"github.com/huponx/identity/internal/appconfig"
 	"github.com/huponx/identity/internal/keys"
+	"github.com/huponx/identity/internal/metrics"
 	"github.com/huponx/identity/internal/mfa"
 	"github.com/huponx/identity/internal/notify"
 	"github.com/huponx/identity/internal/oauth"
@@ -44,6 +46,10 @@ func main() {
 		panic(err)
 	}
 	defer logging.Sync(log)
+
+	reg := gometrics.NewRegistry(metrics.Collectors()...)
+	rpc := gometrics.NewRPC(reg)
+	defer gometrics.Serve(cfg.MetricsAddr, reg, log)()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -111,6 +117,7 @@ func main() {
 	authFns := []grpcserver.AuthFunc{grpcserver.JWTAuth(verifier)}
 	grpcOpts := []grpcserver.Option{
 		grpcserver.WithLogger(log),
+		grpcserver.WithMetrics(rpc),
 		grpcserver.WithReflection(cfg.IsLocal()),
 		grpcserver.WithAuth(grpcserver.AnyAuth(authFns...)),
 		grpcserver.WithMethodPermissions(service.Permissions),
@@ -132,7 +139,7 @@ func main() {
 	// HTTP: OAuth 2.0 / OpenID Connect
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
-	router.Use(gin.Recovery(), httpx.Logger(log), httpx.RequestContext(), httpx.AccessLog())
+	router.Use(gin.Recovery(), httpx.Metrics(rpc), httpx.Logger(log), httpx.RequestContext(), httpx.AccessLog())
 	router.GET("/healthz", healthz.Live())
 	router.GET("/readyz", healthz.Ready(
 		healthz.Check{Name: "postgres", Fn: st.Ping},
