@@ -112,15 +112,16 @@ func (s *Service) Access(p AccessParams) (string, *jwtx.Claims, error) {
 
 // IDParams describes an ID token.
 type IDParams struct {
-	Subject     string
-	ClientID    string
-	Nonce       string
-	AccessToken string
-	Name, Email string
-	AMR         []string
-	ACR         string
-	SessionID   string
-	AuthTime    time.Time
+	Subject       string
+	ClientID      string
+	Nonce         string
+	AccessToken   string
+	Name, Email   string
+	EmailVerified bool
+	AMR           []string
+	ACR           string
+	SessionID     string
+	AuthTime      time.Time
 }
 
 // ID signs an ID token for the client.
@@ -135,7 +136,7 @@ func (s *Service) ID(p IDParams) (string, error) {
 			IssuedAt:  jwt.NewNumericDate(now),
 			ID:        uuid.NewString(),
 		},
-		Type: jwtx.TypeID, AZP: p.ClientID, Nonce: p.Nonce, Name: p.Name, Email: p.Email,
+		Type: jwtx.TypeID, AZP: p.ClientID, Nonce: p.Nonce, Name: p.Name, Email: p.Email, EmailVerified: p.EmailVerified,
 		AMR: p.AMR, ACR: p.ACR, SessionID: p.SessionID,
 	}
 	if !p.AuthTime.IsZero() {
