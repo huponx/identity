@@ -4,7 +4,7 @@
 # Two ports: 9090 gRPC (admin API and introspection, cluster internal) and 8080 HTTP (OAuth/OIDC,
 # the only one an ingress exposes).
 application:
-  # Grafana Alloy scrapes /metrics of METRICS_ADDR (:9100); alerts and dashboards live in mm-ansible monitoring/.
+  # Grafana Alloy scrapes /metrics of METRICS_ADDR (:9100); alerts and dashboards live in the mm-monitoring repository.
   metrics:
     enabled: true
   deployment:

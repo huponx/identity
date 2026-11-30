@@ -169,6 +169,7 @@ func (s *Server) userTokens(c *gin.Context, cl *store.Client, u *store.User, sco
 		}
 		if contains(scopes, "email") {
 			p.Email = u.Email
+			p.EmailVerified = u.EmailVerified
 		}
 		if resp["id_token"], err = s.tokens.ID(p); err != nil {
 			return nil, err
@@ -407,6 +408,7 @@ func (s *Server) userinfo(c *gin.Context) {
 	}
 	if claims.HasScope("email") {
 		out["email"] = u.Email
+		out["email_verified"] = u.EmailVerified
 	}
 	c.JSON(http.StatusOK, out)
 }
