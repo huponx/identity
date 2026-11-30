@@ -95,13 +95,15 @@ type User struct {
 	Theme              string     // light, dark or system; "" until the user chose one
 	// PendingApproval: a self-registered user an administrator has not approved yet; no mail or reset link works for them.
 	PendingApproval bool
+	// EmailVerified: the owner proved they read the mailbox (the welcome link or a password reset); see V55.
+	EmailVerified bool
 }
 
-const userCols = `id::text, email, name, locale, coalesce(password_hash, ''), password_changed_at, disabled, mfa_enabled, mfa_enforced, must_change_password, created_at, avatar IS NOT NULL, last_login_at, coalesce(theme, ''), pending_approval`
+const userCols = `id::text, email, name, locale, coalesce(password_hash, ''), password_changed_at, disabled, mfa_enabled, mfa_enforced, must_change_password, created_at, avatar IS NOT NULL, last_login_at, coalesce(theme, ''), pending_approval, email_verified_at IS NOT NULL`
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Locale, &u.PasswordHash, &u.PasswordChangedAt, &u.Disabled, &u.MFAEnabled, &u.MFAEnforced, &u.MustChangePassword, &u.CreatedAt, &u.HasAvatar, &u.LastLoginAt, &u.Theme, &u.PendingApproval)
+	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Locale, &u.PasswordHash, &u.PasswordChangedAt, &u.Disabled, &u.MFAEnabled, &u.MFAEnforced, &u.MustChangePassword, &u.CreatedAt, &u.HasAvatar, &u.LastLoginAt, &u.Theme, &u.PendingApproval, &u.EmailVerified)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -301,6 +303,12 @@ func (s *Store) UserAvatar(ctx context.Context, id string) ([]byte, string, erro
 // SetUserPassword stores a new password hash.
 func (s *Store) SetUserPassword(ctx context.Context, id, hash string) error {
 	return s.execUser(ctx, id, `UPDATE identity_users SET password_hash = $2, password_changed_at = now(), must_change_password = false, updated_at = now() WHERE id = $1`, hash)
+}
+
+// MarkEmailVerified records that the user proved they read their mailbox (called when a link sent to the address was used
+// to set the password). Idempotent: the first proof stays.
+func (s *Store) MarkEmailVerified(ctx context.Context, id string) error {
+	return s.execUser(ctx, id, `UPDATE identity_users SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = $1`)
 }
 
 // SetUserMFAFlags updates mfa_enabled and mfa_enforced (nil leaves a flag alone).

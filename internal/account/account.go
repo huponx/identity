@@ -667,6 +667,10 @@ func (s *Service) CompleteReset(ctx context.Context, tok, newPassword string) er
 		}
 		return err
 	}
+	// the link went to the address of the account: whoever used it reads that mailbox
+	if err := s.Store.MarkEmailVerified(ctx, u.ID); err != nil {
+		return err
+	}
 	return s.setPassword(ctx, u, newPassword, false, mailPasswordChanged(u.PasswordHash != ""))
 }
 
