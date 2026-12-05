@@ -10,7 +10,7 @@ import (
 )
 
 // These tests need the schema of db-migration. Set IDENTITY_TEST_POSTGRES_URL, for example
-// postgres://postgres:postgres@localhost:5432/app?sslmode=disable (the database of `make up` in db-migration).
+// postgres://postgres:postgres@localhost:5432/app?sslmode=disable (the database of `make db` at the repo root).
 func testPostgres(t *testing.T) *Store {
 	t.Helper()
 	url := os.Getenv("IDENTITY_TEST_POSTGRES_URL")

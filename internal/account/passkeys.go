@@ -152,6 +152,7 @@ func (s *Service) PasskeyLoginFinish(ctx context.Context, id string, credential 
 		return nil, nil, s.passkeyFailed(ctx, u, ip, err)
 	}
 	_ = s.State.Reset(ctx, "passkey:user:"+u.ID)
+	s.auditLogin(ctx, u.ID, "passkey", ip)
 	return u, a, nil
 }
 
@@ -183,6 +184,11 @@ func (s *Service) passkeyFailed(ctx context.Context, u *store.User, ip string, c
 	} else {
 		s.Log.Info("passkey refused", fields...)
 	}
+	uid := ""
+	if u != nil {
+		uid = u.ID
+	}
+	s.auditLoginFailed(ctx, uid, "passkey", "invalid_passkey", ip)
 	if u != nil {
 		if err := s.passkeyAllow(ctx, "passkey:user:"+u.ID, 10, 10*time.Minute); err != nil {
 			return err
