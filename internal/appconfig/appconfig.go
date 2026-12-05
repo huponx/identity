@@ -27,6 +27,9 @@ type Identity struct {
 	// GRPCTLS: the certificate identity serves gRPC with (GRPC_TLS_CERT_FILE/KEY_FILE) and the CA it trusts when it
 	// dials courier securely (GRPC_TLS_CA_FILE).
 	config.GRPCTLS
+	// Audit: where the events of identity are recorded (AUDIT_ADDR; empty switches auditing off). Identity signs its
+	// own token for it.
+	config.Audit
 	// HTTPS_ADDR: a second HTTP listener over TLS (same certificate) for the calls of other services; the plaintext
 	// HTTP_PORT stays for the ingress and the probes.
 	config.HTTPS

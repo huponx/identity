@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/huponx/gocommon/auditclient"
 	"github.com/huponx/gocommon/config"
 	"github.com/huponx/gocommon/grpcserver"
 	"github.com/huponx/gocommon/healthz"
@@ -21,6 +22,7 @@ import (
 	"github.com/huponx/gocommon/tlsconfig"
 	"github.com/huponx/identity/internal/account"
 	"github.com/huponx/identity/internal/appconfig"
+	"github.com/huponx/identity/internal/audit"
 	"github.com/huponx/identity/internal/keys"
 	"github.com/huponx/identity/internal/metrics"
 	"github.com/huponx/identity/internal/mfa"
@@ -115,7 +117,22 @@ func main() {
 		log.Fatal("jwt verifier", zap.Error(err))
 	}
 	authFns := []grpcserver.AuthFunc{grpcserver.JWTAuth(verifier)}
+	// Audit: identity signs its own token for the audit service. The interceptor sees the calls after authentication
+	// and before the check of permissions, so a refused call is recorded too.
+	auditEm, closeAudit, err := auditclient.Connect(ctx, auditclient.ConnectConfig{
+		Addr: cfg.AuditAddr, Audience: cfg.AuditAudience, Insecure: cfg.AuditInsecure, TLS: cfg.ClientTLS(),
+		Tokens: &audit.Tokens{Issuer: tokens}, Client: auditclient.Config{Service: "identity", Registerer: reg}, Logger: log, Pool: st.Pool(),
+	})
+	if err != nil {
+		log.Fatal("audit client", zap.Error(err))
+	}
+	defer closeAudit()
+	if cfg.AuditAddr == "" {
+		log.Warn("AUDIT_ADDR is not set: the actions of identity are not recorded in the audit log")
+	}
+	acct.Audit = auditEm
 	grpcOpts := []grpcserver.Option{
+		grpcserver.WithAfterAuthUnary(auditclient.Interceptor{Rules: audit.Rules, Emitter: auditEm}.Unary()),
 		grpcserver.WithLogger(log),
 		grpcserver.WithMetrics(rpc),
 		grpcserver.WithReflection(cfg.IsLocal()),
@@ -134,6 +151,9 @@ func main() {
 	idSvc := service.New(acct, st, sta, tokens, cfg.MFAMode)
 	idSvc.RegistrationEnabled = cfg.RegistrationEnabled
 	idSvc.Log = log
+	if c, ok := auditEm.(*auditclient.Client); ok {
+		idSvc.Audit = c
+	}
 	identityv1.RegisterIdentityServiceServer(srv.GRPC, idSvc)
 
 	// HTTP: OAuth 2.0 / OpenID Connect

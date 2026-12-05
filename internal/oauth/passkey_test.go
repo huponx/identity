@@ -37,7 +37,7 @@ import (
 )
 
 // These tests run the real server on PostgreSQL and Redis: IDENTITY_TEST_POSTGRES_URL (the database of
-// `make up` in db-migration) and IDENTITY_TEST_REDIS_URL, for example redis://localhost:6379/15.
+// `make db` at the repo root) and IDENTITY_TEST_REDIS_URL, for example redis://localhost:6379/15.
 
 const (
 	pkIssuer = "https://auth.example.com"

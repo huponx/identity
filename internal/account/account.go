@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/huponx/gocommon/auditclient"
 	"net/http"
 	"net/url"
 	"strings"
@@ -68,8 +69,10 @@ type Service struct {
 	// Passkeys is nil when passkeys are turned off (IDENTITY_WEBAUTHN_ENABLED=false)
 	Passkeys *passkey.Service
 	Notify   notify.Notifier
-	Log      *zap.Logger
-	HTTP     *http.Client
+	// Audit records the sign in flows (nil: not recorded).
+	Audit auditclient.Emitter
+	Log   *zap.Logger
+	HTTP  *http.Client
 
 	wg  sync.WaitGroup
 	now func() time.Time
@@ -131,21 +134,25 @@ func (s *Service) PasswordLogin(ctx context.Context, email, pw, ip string) (*sto
 			return nil, err
 		}
 		if !ok {
+			s.auditLoginFailed(ctx, "", "password", "rate_limited", ip)
 			return nil, ErrRateLimited
 		}
 	}
 	u, err := s.Store.UserByEmail(ctx, email)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (u.PasswordHash == "" || u.Disabled)) {
 		password.DummyVerify(pw)
+		s.auditLoginFailed(ctx, "", "password", "invalid_credentials", ip)
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !password.Verify(pw, u.PasswordHash) {
+		s.auditLoginFailed(ctx, u.ID, "password", "invalid_credentials", ip)
 		return nil, ErrInvalidCredentials
 	}
 	_ = s.State.Reset(ctx, "login:email:"+email)
+	s.auditLogin(ctx, u.ID, "password", ip)
 	return u, nil
 }
 
@@ -310,6 +317,12 @@ func (s *Service) ConfirmEnrollment(ctx context.Context, u *store.User, code str
 // VerifySecondFactor accepts a TOTP code or a recovery code. A TOTP step is accepted once.
 // It reports whether a recovery code was used.
 func (s *Service) VerifySecondFactor(ctx context.Context, u *store.User, code string) (recovery bool, err error) {
+	recovery, err = s.verifySecondFactor(ctx, u, code)
+	s.auditMFA(ctx, u.ID, err, recovery)
+	return recovery, err
+}
+
+func (s *Service) verifySecondFactor(ctx context.Context, u *store.User, code string) (recovery bool, err error) {
 	if rc := mfa.NormalizeRecoveryCode(code); rc != "" { // 12 characters: never a TOTP code
 		ok, err := s.Store.UseRecoveryCode(ctx, u.ID, password.Digest(rc))
 		if err != nil {
@@ -481,6 +494,7 @@ func (s *Service) Register(ctx context.Context, u store.User, roles []string, ip
 	if err != nil {
 		return err
 	}
+	s.auditRegistered(ctx, created.ID, needsApproval, ip)
 	if !needsApproval {
 		return s.SendWelcome(ctx, created)
 	}
@@ -671,7 +685,11 @@ func (s *Service) CompleteReset(ctx context.Context, tok, newPassword string) er
 	if err := s.Store.MarkEmailVerified(ctx, u.ID); err != nil {
 		return err
 	}
-	return s.setPassword(ctx, u, newPassword, false, mailPasswordChanged(u.PasswordHash != ""))
+	if err := s.setPassword(ctx, u, newPassword, false, mailPasswordChanged(u.PasswordHash != "")); err != nil {
+		return err
+	}
+	s.auditReset(ctx, u.ID)
+	return nil
 }
 
 // SetPassword stores a new password and ends every session and token of the user. With
