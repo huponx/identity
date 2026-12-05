@@ -45,6 +45,10 @@ type Service struct {
 	RegistrationEnabled bool
 	// Audit removes the personal data of a deleted user from the audit log (nil: not asked).
 	Audit Anonymizer
+	// PurgeServices are the services that must mark their data of a deleted user purged before the row is deleted
+	// (IDENTITY_PURGE_SERVICES), PurgeGrace is how long after the delete that can happen (IDENTITY_PURGE_GRACE).
+	PurgeServices []string
+	PurgeGrace    time.Duration
 }
 
 // Anonymizer is the audit service as seen by DeleteUser.
@@ -201,6 +205,7 @@ func toUser(u *store.User, roles []string) *identityv1.User {
 		Id: u.ID, Email: u.Email, Name: u.Name, Locale: u.Locale, Disabled: u.Disabled, Roles: roles,
 		MfaEnabled: u.MFAEnabled, MfaEnforced: u.MFAEnforced, CreatedAt: u.CreatedAt.Unix(),
 		Status: userStatus(u), HasAvatar: u.HasAvatar, LastLoginAt: unixOrZero(u.LastLoginAt), Theme: u.Theme,
+		EmailVerified: u.EmailVerified,
 	}
 }
 

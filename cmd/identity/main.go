@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/huponx/gocommon/worker"
+
 	"github.com/gin-gonic/gin"
 	"github.com/huponx/gocommon/auditclient"
 	"github.com/huponx/gocommon/config"
@@ -150,6 +152,7 @@ func main() {
 	srv := grpcserver.New(grpcOpts...)
 	idSvc := service.New(acct, st, sta, tokens, cfg.MFAMode)
 	idSvc.RegistrationEnabled = cfg.RegistrationEnabled
+	idSvc.PurgeServices, idSvc.PurgeGrace = cfg.PurgeServices, cfg.PurgeGrace
 	idSvc.Log = log
 	if c, ok := auditEm.(*auditclient.Client); ok {
 		idSvc.Audit = c
@@ -180,6 +183,13 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}
+
+	// the row of a deleted user goes when every service in IDENTITY_PURGE_SERVICES marked its data purged and the grace
+	// period has passed (the services stop seeing the user once they marked it, so identity finishes the job itself)
+	go worker.Every(ctx, 10*time.Minute, func(ctx context.Context) error {
+		_, err := st.FinishDeletedUsers(ctx, cfg.PurgeGrace, cfg.PurgeServices, 500)
+		return err
+	}, worker.RunImmediately(), worker.EveryLogger(log))
 
 	lis, err := net.Listen("tcp", cfg.GRPCAddr())
 	if err != nil {
