@@ -329,6 +329,8 @@ Client fields: `id`, `type` (`public`|`confidential`), `resource` (audience), `s
 
 **Later changes of the clients.** The admin app cannot add URIs to an existing client (identity has no update call). To add a web app origin as a post logout URI, put the `setup:` block back with the new URI (and the Secrets it references, `identity-admin` can be left out of `SETUP_CONFIG`: without `admin` the step is skipped) and sync; remove it again afterwards. To rotate the `gatekeeper` secret use the admin app (Clients, rotate) and put the new value in the vault, and do not leave the Job deployed meanwhile: it would reset the secret to the value of the Secret.
 
+**The Job runs again by itself.** The Job is an ArgoCD hook, and ArgoCD does not compare hooks with git, so changing only its env would leave the Application Synced. Since `go-job` 1.2.0 the chart also renders a small ConfigMap `<release>-rev-<hash>` (for a Job with an `argocd.argoproj.io/hook` annotation) whose name carries a hash of the Job env, `setup.secrets`, command and args. A change of `SETUP_CONFIG`, `POSTGRES_*` or the Secret references renames it, the Application becomes OutOfSync, the automated sync runs and the `PostSync` hook starts the Job again. Nothing reads the ConfigMap and the identity pods are not restarted. The image tag is not part of the hash: a new release already syncs.
+
 If the first admin is locked out, use the password reset mail. If every admin is gone, delete the user rows by hand and re-add the `setup:` block: the Job creates the admin again because no admin exists.
 
 ## Local development

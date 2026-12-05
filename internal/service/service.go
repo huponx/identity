@@ -43,6 +43,13 @@ type Service struct {
 	Log *zap.Logger
 	// RegistrationEnabled is IDENTITY_REGISTRATION_ENABLED, shown (read only) in the registration settings.
 	RegistrationEnabled bool
+	// Audit removes the personal data of a deleted user from the audit log (nil: not asked).
+	Audit Anonymizer
+}
+
+// Anonymizer is the audit service as seen by DeleteUser.
+type Anonymizer interface {
+	AnonymizeUser(ctx context.Context, userID string) (int64, error)
 }
 
 // New builds the service.
@@ -430,6 +437,13 @@ func (s *Service) DeleteUser(ctx context.Context, req *identityv1.DeleteUserRequ
 	// after the commit, and on every call: a retry finishes what a failed first call left (idempotent)
 	if err := s.Acct.RevokeUserAccess(ctx, req.GetUserId()); err != nil {
 		return nil, toErr(err)
+	}
+	// the audit log keeps what happened but not who it was: best effort, a failure is logged and the call still
+	// succeeded (the user is gone); the retry of the call, or an operator with RPC AnonymizeUser, finishes it
+	if s.Audit != nil {
+		if _, err := s.Audit.AnonymizeUser(ctx, req.GetUserId()); err != nil && s.Log != nil {
+			s.Log.Warn("audit: could not anonymize the deleted user", zap.String("user_id", req.GetUserId()), zap.Error(err))
+		}
 	}
 	return &identityv1.DeleteUserResponse{}, nil
 }
