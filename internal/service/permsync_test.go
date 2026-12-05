@@ -45,7 +45,7 @@ func TestOwnSyncPutsTheDeclaredPermissionsInTheCatalog(t *testing.T) {
 	for _, p := range list {
 		have[p.Name] = p
 	}
-	for _, want := range []string{"identity:user:read", "identity:permission:register", "bill:invoice:read", "system:status:read"} {
+	for _, want := range []string{"identity:user:read", "identity:permission:register", "bill:invoice:read", "system:status:read", "system:maintenance:write"} {
 		if p, ok := have[want]; !ok || p.Retired || p.Description == "" {
 			t.Errorf("%s: %+v", want, p)
 		}
@@ -78,7 +78,7 @@ func TestSetRolePermissionsAcceptsWildcardsAndRejectsOthers(t *testing.T) {
 			t.Errorf("%s: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"identity:*:purge", "foo", "identity:user:purge", "nosuch:*"} {
+	for _, bad := range []string{"identity:*:nosuch", "foo", "identity:user:nosuch", "nosuch:*"} {
 		err := set(bad)
 		if status.Code(err) != codes.InvalidArgument {
 			t.Errorf("%s: %v", bad, err)

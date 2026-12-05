@@ -88,6 +88,10 @@ type Identity struct {
 	// link to set the password proves the address). Off by default, then the endpoint answers 404. There is no
 	// CAPTCHA, only the rate limit per client IP and per e-mail.
 	RegistrationEnabled bool `env:"IDENTITY_REGISTRATION_ENABLED" envDefault:"false"`
+	// PurgeServices are the services that must mark their data of a deleted account purged (FinishUserDelete) before
+	// the row of the user is deleted; PurgeGrace is the wait after the delete.
+	PurgeServices []string      `env:"IDENTITY_PURGE_SERVICES" envSeparator:"," envDefault:"dictionary"`
+	PurgeGrace    time.Duration `env:"IDENTITY_PURGE_GRACE" envDefault:"720h"`
 	// RegistrationRole is the role a self-registered account gets; it must exist (migration V36 creates "member").
 	RegistrationRole string `env:"IDENTITY_REGISTRATION_ROLE" envDefault:"member"`
 
